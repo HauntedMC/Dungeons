@@ -115,6 +115,7 @@ public abstract class DungeonInstance {
     protected volatile boolean ready;
     protected volatile boolean loadFailed;
     private boolean pendingFolderOwned;
+    @Nullable private AutoCloseable externalWorldLease;
     @Nullable protected UUID startedTeamLeaderId;
 
     /**
@@ -314,6 +315,7 @@ public abstract class DungeonInstance {
         }
 
         try {
+            this.claimExternalWorld(loader);
             TextUtils.runTimed(
                     "Loading world into memory " + this.instanceWorldName,
                     () -> this.instanceWorld = loader.createWorld());
@@ -324,6 +326,7 @@ public abstract class DungeonInstance {
                                 "Failed to create world '{}' for dungeon instance '{}'.",
                                 this.instanceWorldName,
                                 this.dungeon.getWorldName());
+                this.releaseExternalWorld();
                 this.cleanupPendingWorldFolder();
                 this.signalInitializationComplete();
                 return;
@@ -351,11 +354,47 @@ public abstract class DungeonInstance {
                     }
                     this.instanceWorld = null;
                 }
+                this.releaseExternalWorld();
                 this.cleanupPendingWorldFolder();
             } finally {
                 this.signalInitializationComplete();
             }
         }
+    }
+
+    private void claimExternalWorld(WorldCreator loader) {
+        var externalWorlds = this.runtime().externalWorlds();
+        if (externalWorlds == null) return;
+        String worldKey = this.resolveExternalWorldKey(loader);
+        if (worldKey == null) return;
+        this.releaseExternalWorld();
+        this.externalWorldLease = externalWorlds.claim(worldKey);
+    }
+
+    private void releaseExternalWorld() {
+        AutoCloseable lease = this.externalWorldLease;
+        this.externalWorldLease = null;
+        if (lease == null) return;
+        try {
+            lease.close();
+        } catch (Exception failure) {
+            this.logger()
+                    .warn(
+                            "Failed to release external world claim for '{}'.",
+                            this.instanceWorldName,
+                            failure);
+        }
+    }
+
+    @Nullable
+    private String resolveExternalWorldKey(@Nullable WorldCreator loader) {
+        if (loader != null && loader.key() != null) {
+            return loader.key().asString();
+        }
+        if (this.instanceWorldName != null && !this.instanceWorldName.isBlank()) {
+            return "minecraft:" + this.instanceWorldName.toLowerCase(Locale.ROOT);
+        }
+        return null;
     }
 
     private boolean unloadInstanceWorld() {
@@ -636,6 +675,7 @@ public abstract class DungeonInstance {
 
     private void completeDisposal(CompletableFuture<Boolean> attempt, File folder, String name) {
         List<Path> retired = folder == null ? List.of() : this.detachWorldFiles(folder, name);
+        this.releaseExternalWorld();
         this.functions.clear();
 
         this.triggerListeners.clear();

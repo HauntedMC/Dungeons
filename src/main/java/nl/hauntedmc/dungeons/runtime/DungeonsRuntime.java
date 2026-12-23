@@ -3,6 +3,7 @@ package nl.hauntedmc.dungeons.runtime;
 import java.io.File;
 import java.util.Objects;
 import nl.hauntedmc.dungeons.gui.framework.GuiService;
+import nl.hauntedmc.dungeons.integration.ExternalWorldRegistry;
 import nl.hauntedmc.dungeons.integration.RegistryProfiles;
 import nl.hauntedmc.dungeons.listener.EventRelayListener;
 import nl.hauntedmc.dungeons.persistence.DatabaseLifecycle;
@@ -59,6 +60,16 @@ public final class DungeonsRuntime {
 
     public void setProfiles(RegistryProfiles value) {
         profiles = value;
+    }
+
+    private ExternalWorldRegistry externalWorlds;
+
+    public ExternalWorldRegistry externalWorlds() {
+        return externalWorlds;
+    }
+
+    public void setExternalWorlds(ExternalWorldRegistry value) {
+        externalWorlds = value;
     }
 
     private DatabaseLifecycle database;
