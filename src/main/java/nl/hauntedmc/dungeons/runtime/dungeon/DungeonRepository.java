@@ -41,6 +41,10 @@ public final class DungeonRepository {
         return Map.copyOf(loadFailures);
     }
 
+    public DungeonsRuntime runtime() {
+        return this.runtime;
+    }
+
     public CompletableFuture<Map<String, String>> reloadAllAsync() {
         var result = new CompletableFuture<Map<String, String>>();
         this.loadDefaultDungeonConfig();

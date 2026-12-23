@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import nl.hauntedmc.dungeons.config.ConfigSyncUtils;
 import nl.hauntedmc.dungeons.config.PluginConfigView;
 import nl.hauntedmc.dungeons.gui.framework.GuiService;
+import nl.hauntedmc.dungeons.integration.ExternalWorldRegistry;
 import nl.hauntedmc.dungeons.localization.LangUtils;
 import nl.hauntedmc.dungeons.plugin.DungeonsPlugin;
 import nl.hauntedmc.dungeons.registry.ConditionRegistry;
@@ -51,6 +52,9 @@ final class CoreBootstrap {
     /** Creates the long-lived runtime services that other bootstrap stages depend on. */
     void initializeManagers() {
         DungeonsPlugin plugin = this.runtime.environment().plugin();
+        var externalWorlds = new ExternalWorldRegistry(plugin);
+        this.runtime.setExternalWorlds(externalWorlds);
+        this.runtime.resources().own(externalWorlds);
         this.runtime.setStaffOperations(new StaffOperations(this.runtime));
         this.runtime.setPreparations(new PreparationRegistry());
         var guiService = new GuiService(plugin);

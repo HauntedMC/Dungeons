@@ -24,6 +24,9 @@ final class ListenerBootstrap {
         DungeonsPlugin plugin = this.runtime.environment().plugin();
         register(new DatabaseLoginListener(this.runtime));
         register(new ProfileListener(this.runtime.profiles()));
+        if (this.runtime.externalWorlds() != null) {
+            register(this.runtime.externalWorlds());
+        }
         register(this.runtime.playerSessions());
         this.runtime.playerSessions().start();
         register(

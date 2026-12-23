@@ -112,10 +112,14 @@ final class DungeonWorldCommandHandler {
         }
 
         importer.type(WorldType.FLAT);
+        AutoCloseable externalWorldLease = this.claimExternalWorld(importer, worldName, true);
         World importWorld;
         try {
             importWorld = importer.createWorld();
         } catch (RuntimeException exception) {
+            if (Bukkit.getWorld(worldName) == null) {
+                this.releaseExternalWorld(externalWorldLease, worldName);
+            }
             this.plugin
                     .getSLF4JLogger()
                     .error("Failed to load source world '{}' for import.", worldName, exception);
@@ -123,6 +127,7 @@ final class DungeonWorldCommandHandler {
             return true;
         }
         if (importWorld == null) {
+            this.releaseExternalWorld(externalWorldLease, worldName);
             this.runImportFailure(sender);
             return true;
         }
@@ -141,6 +146,7 @@ final class DungeonWorldCommandHandler {
             this.runImportFailure(sender);
             return true;
         }
+        this.releaseExternalWorld(externalWorldLease, worldName);
 
         Bukkit.getScheduler()
                 .runTaskAsynchronously(
@@ -222,8 +228,10 @@ final class DungeonWorldCommandHandler {
         }
 
         loader.generateStructures(false);
+        AutoCloseable externalWorldLease = () -> {};
         World world;
         try {
+            externalWorldLease = this.claimExternalWorld(loader, tempWorldName, false);
             world = loader.createWorld();
         } catch (RuntimeException exception) {
             this.plugin
@@ -234,6 +242,7 @@ final class DungeonWorldCommandHandler {
                             worldName,
                             exception);
             if (Bukkit.getWorld(tempWorldName) == null) {
+                this.releaseExternalWorld(externalWorldLease, tempWorldName);
                 this.cleanupDirectoryAsync(
                         WorldUtils.dimensionFolder(tempWorldName), "failed temporary dimension");
                 this.cleanupDirectoryAsync(
@@ -244,6 +253,7 @@ final class DungeonWorldCommandHandler {
             return true;
         }
         if (world == null) {
+            this.releaseExternalWorld(externalWorldLease, tempWorldName);
             LangUtils.sendMessage(player, "commands.dungeon.create.failed-to-create");
             return true;
         }
@@ -260,6 +270,7 @@ final class DungeonWorldCommandHandler {
             LangUtils.sendMessage(player, "commands.dungeon.create.failed-to-create");
             return true;
         }
+        this.releaseExternalWorld(externalWorldLease, tempWorldName);
 
         Bukkit.getScheduler()
                 .runTaskAsynchronously(
@@ -277,6 +288,29 @@ final class DungeonWorldCommandHandler {
                                                 generatorType)));
 
         return true;
+    }
+
+    private AutoCloseable claimExternalWorld(
+            WorldCreator creator, String fallbackName, boolean skipManaged) {
+        var runtime = this.dungeonManager.runtime();
+        var externalWorlds = runtime == null ? null : runtime.externalWorlds();
+        if (externalWorlds == null) return () -> {};
+        String key =
+                creator.key() != null
+                        ? creator.key().asString()
+                        : "minecraft:" + fallbackName.toLowerCase(Locale.ROOT);
+        return skipManaged ? externalWorlds.claimIfUnmanaged(key) : externalWorlds.claim(key);
+    }
+
+    private void releaseExternalWorld(AutoCloseable lease, String worldName) {
+        if (lease == null) return;
+        try {
+            lease.close();
+        } catch (Exception failure) {
+            this.plugin
+                    .getSLF4JLogger()
+                    .warn("Failed to release external world claim for '{}'.", worldName, failure);
+        }
     }
 
     /** Returns whether safe import world name. */
